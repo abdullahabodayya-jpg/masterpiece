@@ -1,0 +1,29 @@
+.account-panel { border: 1px solid var(--border); border-radius: 14px; padding: 16px; }
+.wizard-progress { display: grid; gap: 8px; }
+.wizard-progress progress, .auth-card progress { width: 100%; accent-color: var(--accent-text); }
+.wizard-fields, .onboarding-choices { border: 0; margin: 0; padding: 0; min-inline-size: 0; }
+.onboarding-choices legend { margin-bottom: 8px; font-weight: 600; }
+.auth-card :is(select, textarea, input:not([type])) {
+  font: inherit;
+  color: var(--text-primary);
+  background: var(--input-surface);
+  border: 1px solid var(--input-border);
+  border-radius: var(--radius-control);
+  padding: 12px;
+  width: 100%;
+}
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.chips label { padding: 8px 12px; border-radius: 18px; border: 1px solid var(--input-border); cursor: pointer; overflow-wrap: anywhere; }
+.chips label:has(:checked) { border-color: var(--accent-text); color: var(--accent-text); }
+.chips input { margin-inline: 0 6px; }
+.workflow-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.workflow-link { font: inherit; color: var(--accent-text); background: none; border: 0; padding: 10px 0; text-decoration: underline; cursor: pointer; }
+.profile-review { margin: 0; display: grid; gap: 10px; }
+.profile-review div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 10px; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+.profile-review dd { margin: 0; overflow-wrap: anywhere; color: var(--text-secondary); }
+.upload-zone { border: 1px dashed var(--input-border); padding: 16px; border-radius: 12px; overflow-wrap: anywhere; }
+.upload-zone input { max-width: 100%; }
+.item-url { overflow-wrap: anywhere; }
+.profile-media-preview { display: block; max-width: 100%; max-height: 320px; object-fit: contain; justify-self: start; }
+.profile-media-preview.profile { width: 110px; aspect-ratio: 1; border-radius: 50%; object-fit: cover; }
+.profile-media-preview.cover { width: 100%; aspect-ratio: 3 / 1; object-fit: cover; border-radius: 10px; }

@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class EditorVerificationRequest extends Model
 {
@@ -25,6 +26,9 @@ class EditorVerificationRequest extends Model
             'status' => VerificationStatus::class,
             'submitted_at' => 'datetime',
             'decided_at' => 'datetime',
+            'application' => 'array',
+            'valid_until' => 'datetime',
+            'revoked_at' => 'datetime',
         ];
     }
 
@@ -36,5 +40,20 @@ class EditorVerificationRequest extends Model
     public function reviewedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'reviewed_by_user_id');
+    }
+
+    public function specialty(): BelongsTo
+    {
+        return $this->belongsTo(ContentType::class, 'specialty_id');
+    }
+
+    public function criterion(): BelongsTo
+    {
+        return $this->belongsTo(VerificationCriterion::class, 'criteria_id');
+    }
+
+    public function evidence(): HasMany
+    {
+        return $this->hasMany(VerificationEvidence::class, 'request_id');
     }
 }

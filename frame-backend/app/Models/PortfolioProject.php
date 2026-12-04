@@ -16,6 +16,11 @@ class PortfolioProject extends Model
 
     protected $hidden = ['storage_key'];
 
+    public function isPublic(): bool
+    {
+        return in_array($this->sample_type, ['external', 'uploaded'], true);
+    }
+
     public function editor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'editor_id');

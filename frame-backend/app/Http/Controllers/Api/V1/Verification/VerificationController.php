@@ -2,10 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1\Verification;
 
-use App\Enums\VerificationStatus;
 use App\Http\Requests\Marketplace\CatalogRequest;
-use App\Http\Requests\Verification\VerificationDecisionRequest;
-use App\Http\Requests\Verification\VerificationUploadRequest;
 use App\Http\Resources\Verification\VerificationResource;
 use App\Models\EditorVerificationRequest;
 use App\Services\Verification\VerificationService;
@@ -17,11 +14,10 @@ final class VerificationController
 {
     public function __construct(private readonly VerificationService $verification) {}
 
-    public function store(VerificationUploadRequest $request): JsonResponse
+    public function store(Request $request): JsonResponse
     {
-        $record = $this->verification->submit($request->user('sanctum'), $request->validated('document_type'), $request->file('document'));
-
-        return VerificationResource::make($record)->response()->setStatusCode(201);
+        $this->verification->editor($request->user());
+        abort(410, 'Start a specialty application in the verification center.');
     }
 
     public function index(CatalogRequest $request): JsonResponse
@@ -29,7 +25,7 @@ final class VerificationController
         $editor = $request->user('sanctum');
         $this->verification->editor($editor);
 
-        return $request->page($editor->editorVerificationRequests(), VerificationResource::class);
+        return $request->page($editor->editorVerificationRequests()->whereNull('specialty_id'), VerificationResource::class);
     }
 
     public function status(Request $request): JsonResponse
@@ -38,7 +34,7 @@ final class VerificationController
         $this->verification->editor($editor);
 
         return response()->json(['data' => [
-            'status' => $editor->editorVerificationRequests()->orderByDesc('created_at')->orderByDesc('id')->first(['status'])?->status->value,
+            'status' => $editor->editorVerificationRequests()->whereNull('specialty_id')->orderByDesc('created_at')->orderByDesc('id')->first(['status'])?->status->value,
             'latest_decision' => $this->verification->current($editor),
             'account_status' => $editor->status->value,
         ]]);
@@ -58,7 +54,7 @@ final class VerificationController
     {
         $this->verification->reviewer($request->user('sanctum'));
 
-        return $request->page(EditorVerificationRequest::query(), VerificationResource::class);
+        return $request->page(EditorVerificationRequest::query()->whereNull('specialty_id'), VerificationResource::class);
     }
 
     public function review(Request $request, string $verificationId): VerificationResource
@@ -68,16 +64,15 @@ final class VerificationController
 
     public function reviewDocument(Request $request, string $verificationId): StreamedResponse
     {
-        return $this->verification->download($this->forReview($request, $verificationId));
+        $record = $this->forReview($request, $verificationId);
+        abort_unless($record->reviewed_by_user_id === $request->user()->id, 403);
+        return $this->verification->download($record);
     }
 
-    public function decide(VerificationDecisionRequest $request, string $verificationId): VerificationResource
+    public function decide(Request $request, string $verificationId): VerificationResource
     {
-        $decision = $request->validated('decision') === 'approve' ? VerificationStatus::Approved : VerificationStatus::Rejected;
-
-        return new VerificationResource($this->verification->decide(
-            $request->user('sanctum'), $verificationId, $decision, $request->validated('reason'),
-        ));
+        $this->forReview($request, $verificationId);
+        abort(410, 'Decisions require an assigned specialty application.');
     }
 
     private function owned(Request $request, string $id): EditorVerificationRequest
@@ -85,13 +80,13 @@ final class VerificationController
         $editor = $request->user('sanctum');
         $this->verification->editor($editor);
 
-        return $editor->editorVerificationRequests()->findOrFail($id);
+        return $editor->editorVerificationRequests()->whereNull('specialty_id')->findOrFail($id);
     }
 
     private function forReview(Request $request, string $id): EditorVerificationRequest
     {
         $this->verification->reviewer($request->user('sanctum'));
 
-        return EditorVerificationRequest::query()->findOrFail($id);
+        return EditorVerificationRequest::query()->whereNull('specialty_id')->findOrFail($id);
     }
 }

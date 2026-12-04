@@ -22,13 +22,14 @@ final class ProfessionalMarketplaceTest extends VerificationTestCase
         $this->approve($editor);
         $this->postJson("{$url}/publication")->assertForbidden();
         ArchivedPivot::attachOrRestore($editor->contentTypes(), $type->id);
+        $approval = EditorVerificationRequest::factory()->for($editor, 'editor')->approvedFor($type->id)->create();
         $this->postJson("{$url}/publication")->assertOk()->assertJsonPath('data.status', 'active');
         $this->postJson("{$url}/pause")->assertOk();
         $this->postJson("{$url}/publication")->assertOk();
         ArchivedPivot::archive($editor->contentTypes(), $type->id);
         $this->getJson('/api/v1/services')->assertOk()->assertJsonCount(0, 'data');
         ArchivedPivot::attachOrRestore($editor->contentTypes(), $type->id);
-        EditorVerificationRequest::factory()->for($editor, 'editor')->create(['status' => 'rejected', 'decided_at' => now()->addSecond()]);
+        $approval->forceFill(['revoked_at' => now()])->save();
         $this->getJson('/api/v1/services')->assertOk()->assertJsonCount(0, 'data');
     }
 
@@ -100,9 +101,11 @@ final class ProfessionalMarketplaceTest extends VerificationTestCase
 
     private function approve(User $editor, ?ContentType $type = null): void
     {
-        EditorVerificationRequest::factory()->for($editor, 'editor')->create(['status' => 'approved', 'decided_at' => now()]);
         if ($type) {
+            EditorVerificationRequest::factory()->for($editor, 'editor')->approvedFor($type->id)->create();
             ArchivedPivot::attachOrRestore($editor->contentTypes(), $type->id);
+        } else {
+            EditorVerificationRequest::factory()->for($editor, 'editor')->create(['status' => 'approved', 'decided_at' => now()]);
         }
     }
 }

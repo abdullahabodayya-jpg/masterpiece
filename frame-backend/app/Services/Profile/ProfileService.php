@@ -16,12 +16,15 @@ final class ProfileService
 
     public function profiles(?User $viewer, UserRole $role): Builder
     {
-        return $this->access->people(User::query(), $viewer, $role)->with($this->relations());
+        $query = $this->access->people(User::query(), $viewer, $role)->with($this->relations());
+
+        return $role === UserRole::Editor ? $query->with('approvedSpecialties') : $query;
     }
 
     public function update(User $actor, array $data): User
     {
-        return $this->access->write($actor, $actor->role, function (User $user) use ($data) {
+        return $this->access->lockAccounts($actor, [$actor->id], function (User $viewer, array $users) use ($data) {
+            $user = $this->access->profileOwner($users[$viewer->id]);
             $user->fill(Arr::except($data, ['content_type_ids', 'editing_tool_ids']));
             if ($user->isDirty('audience_size')) {
                 $user->audience_size_updated_at = now();

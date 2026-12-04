@@ -3,6 +3,7 @@
 use App\Models\User;
 
 return [
+    'frontend_url' => env('FRAME_FRONTEND_URL', 'http://localhost:5173'),
 
     /*
     |--------------------------------------------------------------------------

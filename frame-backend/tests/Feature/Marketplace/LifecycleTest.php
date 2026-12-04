@@ -30,7 +30,7 @@ final class LifecycleTest extends MarketplaceTestCase
         $this->getJson("{$url}/{$id}")->assertNotFound();
         $active = EditorService::factory()->for($editor, 'editor')->for($type)->create(['status' => 'active']);
         $this->getJson($url)->assertOk()->assertJsonCount(0, 'data');
-        EditorVerificationRequest::factory()->for($editor, 'editor')->create(['status' => 'approved', 'decided_at' => now()]);
+        EditorVerificationRequest::factory()->for($editor, 'editor')->approvedFor($type->id)->create();
         $this->getJson($url)->assertOk()->assertJsonCount(0, 'data');
         ArchivedPivot::attachOrRestore($editor->contentTypes(), $type->id);
         $this->assertSame(1, $this->queryCount(fn () => $this->getJson("{$url}?content_type_id={$type->id}")

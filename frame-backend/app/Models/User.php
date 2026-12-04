@@ -192,6 +192,21 @@ class User extends Authenticatable
         return $this->hasMany(EditorVerificationRequest::class, 'editor_id');
     }
 
+    public function approvedSpecialties(): HasMany
+    {
+        return $this->editorVerificationRequests()
+            ->where('status', 'approved')->whereNotNull('criteria_id')->whereNotNull('decided_at')
+            ->whereNull('revoked_at')->whereHas('specialty')
+            ->whereHas('criterion', function ($query) {
+                $query->whereColumn('verification_criteria.specialty_id', 'editor_verification_requests.specialty_id');
+                if (! app()->environment('local', 'testing')) {
+                    $query->where('verification_criteria.synthetic', false);
+                }
+            })
+            ->where(fn ($query) => $query->whereNull('valid_until')->orWhere('valid_until', '>', now()))
+            ->with('specialty:id,name');
+    }
+
     public function reviewedVerificationRequests(): HasMany
     {
         return $this->hasMany(EditorVerificationRequest::class, 'reviewed_by_user_id');

@@ -31,6 +31,15 @@ final class MarketplaceAccess
         return $this->unblocked($users, $viewer);
     }
 
+    public function profileOwner(User $user): User
+    {
+        abort_unless(! $user->trashed()
+            && in_array($user->role, [UserRole::Creator, UserRole::Editor], true)
+            && in_array($user->status, [AccountStatus::Active, AccountStatus::PendingVerification], true), 403);
+
+        return $user;
+    }
+
     public function unblocked(Builder $users, ?User $viewer): Builder
     {
         if ($viewer) {
@@ -54,27 +63,39 @@ final class MarketplaceAccess
             ->orderByDesc('decided_at')->orderByDesc('id');
     }
 
-    public function recordedApproval(Builder $users): Builder
+    public function recordedApproval(Builder $users, ?string $specialty = null, bool $listing = false): Builder
     {
-        return $users->where(
-            fn (Query $query) => $this->latestDecision($query)->select('status')->whereColumn('editor_id', 'users.id')->limit(1),
-            VerificationStatus::Approved->value,
-        );
+        return $users->whereExists(function (Query $approval) use ($specialty, $listing) {
+            $approval->selectRaw('1')->from('editor_verification_requests as approval')
+                ->join('content_types as verified_specialty', 'verified_specialty.id', '=', 'approval.specialty_id')
+                ->join('verification_criteria as approved_criteria', 'approved_criteria.id', '=', 'approval.criteria_id')
+                ->whereColumn('approved_criteria.specialty_id', 'approval.specialty_id')
+                ->whereColumn('approval.editor_id', 'users.id')
+                ->whereNotNull('approval.criteria_id')->whereNotNull('approval.decided_at')
+                ->where('approval.status', VerificationStatus::Approved->value)
+                ->whereNull('approval.revoked_at')->whereNull('verified_specialty.deleted_at')
+                ->where(fn (Query $expiry) => $expiry->whereNull('approval.valid_until')->orWhere('approval.valid_until', '>', now()));
+            if (! app()->environment('local', 'testing')) {
+                $approval->where('approved_criteria.synthetic', false);
+            }
+            if ($listing) {
+                $approval->whereColumn('approval.specialty_id', 'editor_services.content_type_id');
+            } elseif ($specialty !== null) {
+                $approval->where('approval.specialty_id', $specialty);
+            }
+        });
     }
 
     public function eligibleEditors(Builder $users, ?User $viewer, ?string $specialty = null): Builder
     {
-        // In a service catalog the specialty comes from the outer listing row.
-        return $this->recordedApproval($this->people($users, $viewer, UserRole::Editor))
-            ->whereExists(function (Query $pivot) use ($specialty) {
-                $pivot->selectRaw('1')->from('user_content_types')
-                    ->join('content_types', 'content_types.id', '=', 'user_content_types.content_type_id')
-                    ->whereColumn('user_content_types.user_id', 'users.id')
-                    ->whereNull('user_content_types.deleted_at')->whereNull('content_types.deleted_at');
+        return $this->recordedApproval($this->people($users, $viewer, UserRole::Editor), $specialty, $specialty === null)
+            ->whereExists(function (Query $profile) use ($specialty) {
+                $profile->selectRaw('1')->from('user_content_types')
+                    ->whereColumn('user_content_types.user_id', 'users.id')->whereNull('user_content_types.deleted_at');
                 if ($specialty === null) {
-                    $pivot->whereColumn('content_types.id', 'editor_services.content_type_id');
+                    $profile->whereColumn('user_content_types.content_type_id', 'editor_services.content_type_id');
                 } else {
-                    $pivot->where('content_types.id', $specialty);
+                    $profile->where('user_content_types.content_type_id', $specialty);
                 }
             });
     }

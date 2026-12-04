@@ -2,63 +2,37 @@
 
 namespace Tests\Feature\Verification;
 
+use App\Models\EditorVerificationRequest;
 use App\Models\User;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 
 final class VerificationTest extends VerificationTestCase
 {
-    public function test_pending_editor_submits_private_evidence_and_admin_records_a_decision(): void
+    public function test_legacy_verification_is_readable_but_cannot_grant_specialty_eligibility(): void
     {
         Storage::fake('local');
         $editor = User::factory()->editor()->create(['status' => 'pending_verification']);
-        $base = '/api/v1/verification-requests';
-        $staff = '/api/v1/staff/verification-requests';
-        $this->getJson($base)->assertUnauthorized();
+        $admin = User::factory()->admin()->create();
+        $key = 'editor-verification/00000000-0000-4000-8000-000000000001.pdf';
+        Storage::disk('local')->put($key, "%PDF-1.4\n%%EOF\n");
+        $record = EditorVerificationRequest::factory()->for($editor, 'editor')->create([
+            'status' => 'approved', 'decided_at' => now(), 'reviewed_by_user_id' => $admin->id,
+            'document_type' => 'professional_evidence', 'document_storage_key' => $key,
+        ]);
+        $path = '/api/v1/verification-requests/'.$record->id;
+        $staff = '/api/v1/staff/verification-requests/'.$record->id;
+        $this->getJson($path)->assertUnauthorized();
         $this->signIn($editor);
-        $this->post($base, ['document_type' => 'professional_evidence', 'document' => UploadedFile::fake()->createWithContent('bad.pdf', 'plain text')])
-            ->assertUnprocessable();
-        $this->post($base, $this->evidence() + ['document_storage_key' => 'arbitrary'])->assertUnprocessable();
-        $id = $this->post($base, $this->evidence())->assertCreated()->assertJsonPath('data.status', 'pending')
-            ->assertJsonMissingPath('data.document_storage_key')->json('data.id');
-        $this->post($base, $this->evidence())->assertConflict();
-        $this->assertCount(1, Storage::disk('local')->allFiles('editor-verification'));
-        $this->getJson($base)->assertOk()->assertJsonPath('data.0.id', $id);
-        $this->getJson("{$base}/status")->assertOk()->assertJsonPath('data.latest_decision', null);
-        $this->getJson("{$base}/{$id}")->assertOk();
-        $this->get("{$base}/{$id}/document")->assertOk()->assertDownload('verification-document.pdf')
-            ->assertHeader('X-Content-Type-Options', 'nosniff');
-        $this->postJson("{$staff}/{$id}/decisions", ['decision' => 'approve'])->assertForbidden();
-        $this->signIn(User::factory()->editor()->create());
-        $this->get("{$base}/{$id}/document")->assertNotFound();
-        $this->signIn(User::factory()->support()->create());
-        $this->getJson($staff)->assertForbidden();
-
-        $admin = $this->signIn(User::factory()->admin()->create());
-        $this->getJson($staff)->assertOk()->assertJsonPath('data.0.id', $id);
-        $this->getJson("{$staff}/{$id}")->assertOk();
-        $this->get("{$staff}/{$id}/document")->assertOk()->assertDownload();
-        $this->postJson("{$staff}/{$id}/decisions", ['decision' => 'reject', 'reason' => 'Evidence incomplete'])
-            ->assertOk()->assertJsonPath('data.status', 'rejected');
-        $this->postJson("{$staff}/{$id}/decisions", ['decision' => 'approve'])->assertConflict();
-        $this->assertDatabaseHas('editor_verification_requests', ['id' => $id, 'reviewed_by_user_id' => $admin->id]);
-
-        $this->signIn($editor);
-        $this->getJson("{$base}/status")->assertJsonPath('data.latest_decision', 'rejected');
-        $next = $this->post($base, $this->evidence())->assertCreated()->json('data.id');
+        $this->getJson($path)->assertOk()->assertJsonMissingPath('data.document_storage_key');
+        $this->get($path.'/document')->assertOk()->assertDownload('verification-document.pdf');
+        $this->postJson('/api/v1/verification-requests')->assertGone();
+        $this->getJson('/api/v1/verification-center')->assertJsonPath('data.legacy.0.id', $record->id)
+            ->assertJsonCount(0, 'data.applications');
+        $this->signIn(User::factory()->admin()->create());
+        $this->get($staff.'/document')->assertForbidden();
         $this->signIn($admin);
-        $this->travel(2)->seconds();
-        $this->postJson("{$staff}/{$next}/decisions", ['decision' => 'approve'])->assertOk()->assertJsonPath('data.status', 'approved');
-        $this->assertDatabaseHas('users', ['id' => $editor->id, 'status' => 'pending_verification']);
-        $this->signIn($editor);
-        $this->getJson("{$base}/status")->assertJsonPath('data.latest_decision', 'approved');
-        $this->post($base, $this->evidence())->assertConflict();
-        $this->assertDatabaseCount('editor_verification_requests', 2);
-    }
-
-    private function evidence(): array
-    {
-        return ['document_type' => 'professional_evidence',
-            'document' => UploadedFile::fake()->createWithContent('synthetic.pdf', "%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF\n")];
+        $this->get($staff.'/document')->assertOk()->assertDownload();
+        $this->postJson($staff.'/decisions', ['decision' => 'approve'])->assertGone();
+        $this->assertNull($record->fresh()->specialty_id);
     }
 }

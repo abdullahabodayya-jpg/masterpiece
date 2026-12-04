@@ -20,7 +20,7 @@ final class ServiceIntakeTest extends VerificationTestCase
         $input = ['description' => 'Edit a short clip', 'quantity' => 1];
 
         $this->postJson($url, $input)->assertForbidden();
-        EditorVerificationRequest::factory()->for($editor, 'editor')->create(['status' => 'approved', 'decided_at' => now()]);
+        EditorVerificationRequest::factory()->for($editor, 'editor')->approvedFor($type->id)->create();
         ArchivedPivot::attachOrRestore($editor->contentTypes(), $type->id);
         ArchivedPivot::attachOrRestore($creator->blockedUsers(), $editor->id);
         $this->postJson($url, $input)->assertNotFound();
@@ -59,7 +59,7 @@ final class ServiceIntakeTest extends VerificationTestCase
         $creator = $this->signIn(User::factory()->creator()->create());
         $offer = EditorService::factory()->create(['status' => 'active']);
         $editor = $offer->editor;
-        EditorVerificationRequest::factory()->for($editor, 'editor')->create(['status' => 'approved', 'decided_at' => now()]);
+        EditorVerificationRequest::factory()->for($editor, 'editor')->approvedFor($offer->content_type_id)->create();
         ArchivedPivot::attachOrRestore($editor->contentTypes(), $offer->content_type_id);
         $url = "/api/v1/services/{$offer->id}/requests";
         $offerFingerprint = $this->getJson("/api/v1/services/{$offer->id}")->assertOk()->json('data.offer_fingerprint');

@@ -17,10 +17,14 @@ final class MarketplaceApi
     public function handle(Request $request, Closure $next, string $scope = 'marketplace'): Response
     {
         $request->headers->set('Accept', 'application/json');
-        if ($scope === 'marketplace' && ($viewer = $request->user('sanctum'))) {
+        if (in_array($scope, ['marketplace', 'onboarding'], true) && ($viewer = $request->user('sanctum'))) {
             // A signed-in account must satisfy the module eligibility policy even on public routes.
             try {
-                $this->access->actor($viewer);
+                if ($scope === 'onboarding') {
+                    $this->access->profileOwner($viewer);
+                } else {
+                    $this->access->actor($viewer);
+                }
             } catch (HttpException $exception) {
                 return $this->decorate(response()->json([], $exception->getStatusCode()));
             }

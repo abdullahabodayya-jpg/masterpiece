@@ -70,9 +70,9 @@ final class ProfileTest extends MarketplaceTestCase
         User::factory()->editor()->create(['status' => 'suspended']);
         $url = '/api/v1/editors';
         $this->getJson("{$url}?recorded_approval=1")->assertOk()->assertJsonCount(0, 'data');
-        EditorVerificationRequest::factory()->for($editor, 'editor')->create(['status' => 'approved', 'decided_at' => now()->subDay()]);
+        $approval = EditorVerificationRequest::factory()->for($editor, 'editor')->approvedFor($specialty->id)->create();
         $filter = "?q=Zeta&content_type_id={$specialty->id}&editing_tool_id={$tool->id}&experience_level=expert&open_to_work=1&recorded_approval=1";
-        $this->assertSame(3, $this->queryCount(fn () => $this->getJson($url.$filter)->assertOk()
+        $this->assertSame(5, $this->queryCount(fn () => $this->getJson($url.$filter)->assertOk()
             ->assertJsonPath('data.0.id', $editor->id)->assertJsonMissingPath('data.0.email')
             ->assertJsonMissingPath('data.0.editor_verification_requests')));
         $this->getJson("{$url}?per_page=1")->assertOk()->assertJsonPath('meta.has_more', true);
@@ -83,7 +83,7 @@ final class ProfileTest extends MarketplaceTestCase
         $this->getJson("{$url}/{$editor->id}")->assertNotFound();
         $this->getJson($url)->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $other->id);
         ArchivedPivot::archive($editor->blockedUsers(), $viewer->id);
-        EditorVerificationRequest::factory()->for($editor, 'editor')->create(['status' => 'rejected', 'decided_at' => now()]);
+        $approval->forceFill(['revoked_at' => now()])->save();
         $this->getJson("{$url}?recorded_approval=1")->assertOk()->assertJsonCount(0, 'data');
     }
 

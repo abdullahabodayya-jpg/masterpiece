@@ -12,7 +12,8 @@ final class VerificationUploadRequest extends ModuleWriteRequest
     public function rules(): array
     {
         return [
-            'document_type' => ['required', Rule::in(['professional_evidence', 'identity_document'])],
+            'document_type' => ['sometimes', Rule::in(['professional_evidence', 'identity_document'])],
+            'criterion' => ['nullable', 'string', 'max:80'],
             'document' => ['bail', 'required', 'file', 'max:5120', function (string $attribute, UploadedFile $file, Closure $fail) {
                 $mime = match (strtolower($file->getClientOriginalExtension())) {
                     'pdf' => 'application/pdf',

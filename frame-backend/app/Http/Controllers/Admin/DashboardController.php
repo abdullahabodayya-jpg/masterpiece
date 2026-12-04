@@ -153,7 +153,10 @@ class DashboardController extends Controller
                 ]
             )->count(),
 
-            'approved_verifications' => EditorVerificationRequest::where(
+            'approved_verifications' => EditorVerificationRequest::whereNotNull('specialty_id')->whereNotNull('criteria_id')
+                ->whereNull('revoked_at')->whereHas('specialty')
+                ->where(fn ($query) => $query->whereNull('valid_until')->orWhere('valid_until', '>', now()))
+                ->where(
                 'status',
                 VerificationStatus::Approved->value
             )->count(),

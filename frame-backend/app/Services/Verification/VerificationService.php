@@ -31,7 +31,7 @@ final class VerificationService
 
     public function current(User $editor): ?string
     {
-        return $this->access->latestDecision($editor->getConnection()->query())->where('editor_id', $editor->id)->value('status');
+        return $this->access->latestDecision($editor->getConnection()->query())->where('editor_id', $editor->id)->whereNull('specialty_id')->value('status');
     }
 
     public function submit(User $editor, string $type, UploadedFile $document): EditorVerificationRequest

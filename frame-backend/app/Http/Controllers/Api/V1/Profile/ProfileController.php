@@ -49,7 +49,7 @@ final class ProfileController
     public function editors(CatalogRequest $request): JsonResponse
     {
         $query = $this->profiles->profiles($request->user('sanctum'), UserRole::Editor)
-            ->select(['id', 'name', 'display_name', 'bio', 'role', 'professional_title', 'experience_level', 'years_of_experience', 'is_open_to_work']);
+            ->select(['id', 'name', 'display_name', 'bio', 'role', 'profile_image_key', 'cover_image_key', 'professional_title', 'experience_level', 'years_of_experience', 'is_open_to_work']);
         $filters = $request->validated();
 
         if (isset($filters['content_type_id'])) {
@@ -72,7 +72,7 @@ final class ProfileController
             $query->where(fn (Builder $users) => $users->where('name', 'like', $pattern)->orWhere('display_name', 'like', $pattern));
         }
         if (isset($filters['recorded_approval'])) {
-            $this->access->recordedApproval($query);
+            $this->access->recordedApproval($query, $filters['content_type_id'] ?? null);
         }
 
         return $request->page($query, ProfessionalResource::class);
@@ -96,7 +96,14 @@ final class ProfileController
     public function createLink(LinkRequest $request): JsonResponse
     {
         $user = $request->user('sanctum');
-        $link = $this->access->write($user, $user->role, fn (User $actor) => $actor->userLinks()->create($request->validated()));
+        $link = $this->access->write($user, $user->role, function (User $actor) use ($request) {
+            $data = $request->validated();
+            if ($data['is_primary'] ?? false) {
+                $actor->userLinks()->where('is_primary', true)->update(['is_primary' => false]);
+            }
+
+            return $actor->userLinks()->create($data);
+        });
 
         return LinkResource::make($link)->response()->setStatusCode(201);
     }
@@ -106,7 +113,11 @@ final class ProfileController
         $user = $request->user('sanctum');
         $link = $this->access->write($user, $user->role, function (User $actor) use ($request, $linkId) {
             $link = $actor->userLinks()->findOrFail($linkId);
-            $link->update($request->validated());
+            $data = $request->validated();
+            if ($data['is_primary'] ?? false) {
+                $actor->userLinks()->whereKeyNot($linkId)->where('is_primary', true)->update(['is_primary' => false]);
+            }
+            $link->update($data);
 
             return $link;
         });

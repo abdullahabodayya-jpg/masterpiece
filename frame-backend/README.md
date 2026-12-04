@@ -27,6 +27,26 @@ Laravel has the most extensive and thorough [documentation](https://laravel.com/
 
 If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
 
+## FRAME specialty verification
+
+Project engineering and business references are in [../docs/frame-sources/](../docs/frame-sources/).
+
+Run `php artisan migrate` against the intended database after confirming the target and taking the usual deployment backup. Migration `2026_12_04_000001` adds specialty and criteria references, draft data, expiry and revocation dates, private attachment metadata, and append-only submission and review history. Legacy rows retain their original contents and have no specialty. They cannot grant eligibility or be submitted or decided through the legacy API.
+
+On a loopback `local` database with real evidence disabled, `php artisan verification:publish-criteria --local-demo` idempotently publishes synthetic criteria for one existing catalog specialty. It does not activate accounts or assign reviews.
+
+After approval of a specialty's criteria, publish a new version with `php artisan verification:publish-criteria path/to/criteria.json`. The configuration accepts `specialty_id` from the content-type catalog, `version`, `synthetic`, optional `validity_days`, a `fields` checklist, an `evidence` checklist of objects with `key`, `label`, and `required`, and optional named `skills`. Versions are immutable through the command. Blank expiry policy leaves approved requests without a configured end date. The migration publishes no criteria.
+
+Use only synthetic criteria and files in local or testing environments. Real evidence collection defaults to disabled. Enable it only after D-011 approves the storage, access, processing, and retention policy. Uploaded evidence uses the private local disk. Submitted snapshots retain references to replaced evidence for assigned review. Production approvals exclude synthetic criteria. D-003 still needs decisions on reviewer delegation and assignment, renewals, appeals, approved evidence policy, and how operational notifications are delivered.
+
+Editors use `/api/v1/verification-center` and its `/applications` routes. A single application can be resumed per editor and specialty. Saves use a revision number. Submission records the application, versioned criteria and evidence in an immutable snapshot. Active administrators claim pending requests through `/api/v1/staff/verification-center` before viewing evidence or recording a decision. Approval and revocation affect future restricted actions.
+
+## FRAME profile media
+
+Profile and cover images accept JPEG, PNG, and WebP up to 5 MB. Portfolio uploads accept those images and MP4 or WebM up to 20 MB. Portfolio files and images use a separate storage namespace and are served through owner or public-profile authorization. New portfolio items created by the editor UI are private until the editor selects public visibility. Verification evidence remains on its original private routes.
+
+For local uploads, configure PHP's `upload_tmp_dir` to a writable directory and keep startup diagnostics out of HTTP responses. PHP's upload and POST limits must accommodate the application's limits.
+
 ## Laravel Sponsors
 
 We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the [Laravel Partners program](https://partners.laravel.com).

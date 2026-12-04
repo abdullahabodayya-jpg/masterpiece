@@ -1,0 +1,609 @@
+Project Frame {
+  database_type: 'MySQL'
+  Note: 'v0.4.0 proposed review draft, 24 November 2026. Companion constraints govern cross-row invariants and migration verification.'
+}
+
+Enum operation_kind {
+  payment
+  refund
+  settlement
+  payout
+  chargeback
+}
+
+Enum case_kind {
+  support
+  dispute
+  moderation
+  diwan
+}
+
+Enum account_status {
+  pending_activation
+  active
+  suspended
+  closed
+}
+
+Enum verification_status {
+  draft
+  needs_evidence
+  submitted
+  under_review
+  approved
+  rejected
+  expired
+  revoked
+}
+
+Enum job_status {
+  draft
+  published
+  closed
+  filled
+  cancelled
+}
+
+Enum application_status {
+  submitted
+  shortlisted
+  withdrawn
+  rejected
+  accepted
+}
+
+Enum service_status {
+  draft
+  published
+  paused
+  archived
+}
+
+Enum request_status {
+  requested
+  offered
+  declined
+  withdrawn
+  expired
+  accepted
+}
+
+Enum project_status {
+  pending_activation
+  active
+  completion_review
+  restricted
+  completed
+  cancelled
+}
+
+Enum agreement_status {
+  proposed
+  partially_accepted
+  effective
+  superseded
+  terminated
+}
+
+Enum milestone_status {
+  planned
+  in_progress
+  submitted
+  accepted
+  cancelled
+}
+
+Enum delivery_status {
+  awaiting_upload
+  inspecting
+  rejected_media
+  submitted
+  accepted
+  revision_requested
+  superseded
+}
+
+Enum revision_status {
+  requested
+  in_progress
+  submitted
+  closed
+  withdrawn
+}
+
+Enum review_status {
+  submitted
+  published
+  hidden
+}
+
+Table users {
+  Note { 'Account and public role' }
+  id bigint [not null, pk, increment]
+  email varchar(254) [not null, unique]
+  password_hash varchar(255) [not null]
+  public_role varchar(16) [null]
+  status account_status [not null]
+  created_at datetime(6) [not null]
+}
+
+Table profiles {
+  Note { 'Public profile and portfolio metadata' }
+  id bigint [not null, pk, increment]
+  user_id bigint [not null, unique]
+  display_name varchar(120) [not null]
+  bio text [null]
+  portfolio json [null]
+  created_at datetime(6) [not null]
+}
+
+Table specialties {
+  Note { 'Editing specialty catalog' }
+  id bigint [not null, pk, increment]
+  code varchar(64) [not null, unique]
+  name varchar(120) [not null]
+  created_at datetime(6) [not null]
+}
+
+Table verification_requests {
+  Note { 'Specialty review and evidence decision history' }
+  id bigint [not null, pk, increment]
+  editor_id bigint [not null]
+  specialty_id bigint [not null]
+  status verification_status [not null]
+  criteria_version varchar(64) [not null]
+  valid_until datetime(6) [null]
+  created_at datetime(6) [not null]
+  indexes {
+    (editor_id, specialty_id, status)
+    (status, created_at)
+  }
+}
+
+Table role_grants {
+  Note { 'Explicit scoped staff grants' }
+  id bigint [not null, pk, increment]
+  user_id bigint [not null]
+  permission_code varchar(80) [not null]
+  scope_key varchar(120) [not null]
+  granted_by bigint [not null]
+  revoked_at datetime(6) [null]
+  created_at datetime(6) [not null]
+  indexes {
+    (user_id, permission_code, scope_key)
+  }
+}
+
+Table jobs {
+  Note { 'Creator briefs and repost lineage' }
+  id bigint [not null, pk, increment]
+  creator_id bigint [not null]
+  specialty_id bigint [not null]
+  reposted_from_id bigint [null]
+  title varchar(180) [not null]
+  brief json [not null]
+  closes_at datetime(6) [null]
+  status job_status [not null]
+  created_at datetime(6) [not null]
+  indexes {
+    (status, specialty_id, closes_at)
+  }
+}
+
+Table applications {
+  Note { 'Editor proposals and lifecycle' }
+  id bigint [not null, pk, increment]
+  job_id bigint [not null]
+  editor_id bigint [not null]
+  status application_status [not null]
+  terms json [not null]
+  version_no int [not null, default: 1]
+  created_at datetime(6) [not null]
+  indexes {
+    (job_id, editor_id) [unique]
+    (job_id, status)
+  }
+}
+
+Table services {
+  Note { 'Editor-owned service listing identity' }
+  id bigint [not null, pk, increment]
+  editor_id bigint [not null]
+  specialty_id bigint [not null]
+  title varchar(180) [not null]
+  status service_status [not null]
+  created_at datetime(6) [not null]
+  indexes {
+    (status, specialty_id)
+  }
+}
+
+Table service_versions {
+  Note { 'Immutable version of a published offer' }
+  id bigint [not null, pk, increment]
+  service_id bigint [not null]
+  version_no int [not null, default: 1]
+  terms json [not null]
+  created_at datetime(6) [not null]
+  indexes {
+    (service_id, version_no) [unique]
+  }
+}
+
+Table service_requests {
+  Note { 'Creator request pinned to listing version' }
+  id bigint [not null, pk, increment]
+  service_version_id bigint [not null]
+  creator_id bigint [not null]
+  status request_status [not null]
+  terms json [not null]
+  version_no int [not null, default: 1]
+  created_at datetime(6) [not null]
+  indexes {
+    (creator_id, status)
+  }
+}
+
+Table projects {
+  Note { 'Accepted commitment and work lifecycle' }
+  id bigint [not null, pk, increment]
+  application_id bigint [null, unique]
+  service_request_id bigint [null, unique]
+  creator_id bigint [not null]
+  editor_id bigint [not null]
+  status project_status [not null]
+  accepted_offer json [not null]
+  activated_at datetime(6) [null]
+  completed_at datetime(6) [null]
+  created_at datetime(6) [not null]
+  indexes {
+    (creator_id, status)
+    (editor_id, status)
+  }
+  checks {
+    `(application_id IS NULL) <> (service_request_id IS NULL)` [name: 'project_origin_xor']
+    `creator_id <> editor_id` [name: 'project_distinct_parties']
+  }
+}
+
+Table agreements {
+  Note { 'Immutable versioned project terms' }
+  id bigint [not null, pk, increment]
+  project_id bigint [not null]
+  version_no int [not null, default: 1]
+  status agreement_status [not null]
+  terms json [not null]
+  created_at datetime(6) [not null]
+  indexes {
+    (project_id, version_no) [unique]
+  }
+}
+
+Table agreement_acceptances {
+  Note { 'Party signatures for exact version' }
+  id bigint [not null, pk, increment]
+  agreement_id bigint [not null]
+  user_id bigint [not null]
+  accepted_at datetime(6) [not null]
+  created_at datetime(6) [not null]
+  indexes {
+    (agreement_id, user_id) [unique]
+  }
+}
+
+Table milestones {
+  Note { 'Tracking or funded unit within a project' }
+  id bigint [not null, pk, increment]
+  project_id bigint [not null]
+  ordinal int [not null]
+  status milestone_status [not null]
+  scope text [not null]
+  due_at datetime(6) [null]
+  created_at datetime(6) [not null]
+  indexes {
+    (project_id, ordinal) [unique]
+  }
+}
+
+Table deliverables {
+  Note { 'Logical expected output' }
+  id bigint [not null, pk, increment]
+  project_id bigint [not null]
+  milestone_id bigint [null]
+  title varchar(180) [not null]
+  created_at datetime(6) [not null]
+}
+
+Table deliverable_versions {
+  Note { 'Immutable submission version and current review state' }
+  id bigint [not null, pk, increment]
+  deliverable_id bigint [not null]
+  version_no int [not null, default: 1]
+  editor_id bigint [not null]
+  status delivery_status [not null]
+  reviewed_at datetime(6) [null]
+  created_at datetime(6) [not null]
+  indexes {
+    (deliverable_id, version_no) [unique]
+  }
+}
+
+Table revision_requests {
+  Note { 'Version-specific change request and resulting delivery' }
+  id bigint [not null, pk, increment]
+  source_version_id bigint [not null]
+  result_version_id bigint [null, unique]
+  creator_id bigint [not null]
+  status revision_status [not null]
+  reason text [not null]
+  created_at datetime(6) [not null]
+}
+
+Table payment_obligations {
+  Note { 'Version-bound amounts due' }
+  id bigint [not null, pk, increment]
+  agreement_id bigint [not null]
+  milestone_id bigint [null]
+  currency char(3) [not null]
+  minor_unit_scale int [not null]
+  amount_minor bigint [not null]
+  commission_minor bigint [not null]
+  editor_net_minor bigint [not null]
+  created_at datetime(6) [not null]
+  indexes {
+    (agreement_id, milestone_id) [unique]
+  }
+  checks {
+    `amount_minor > 0 AND commission_minor >= 0 AND editor_net_minor >= 0 AND minor_unit_scale BETWEEN 0 AND 9` [name: 'obligation_positive']
+  }
+}
+
+Table payment_operations {
+  Note { 'Provider lifecycle for attempts refunds settlement payouts and chargebacks' }
+  id bigint [not null, pk, increment]
+  obligation_id bigint [not null]
+  parent_operation_id bigint [null]
+  kind operation_kind [not null]
+  status varchar(32) [not null]
+  operation_key varchar(100) [not null, unique]
+  provider_account varchar(96) [not null]
+  provider_reference varchar(160) [null]
+  amount_minor bigint [not null]
+  created_at datetime(6) [not null]
+  indexes {
+    (provider_account, kind, provider_reference) [unique]
+  }
+  checks {
+    `amount_minor > 0` [name: 'operation_amount']
+  }
+}
+
+Table provider_events {
+  Note { 'Authenticated provider inbox and processing status' }
+  id bigint [not null, pk, increment]
+  provider_account varchar(96) [not null]
+  event_key varchar(160) [not null]
+  operation_id bigint [null]
+  payload_hash char(64) [not null]
+  payload_key varchar(255) [null]
+  processed_at datetime(6) [null]
+  created_at datetime(6) [not null]
+  indexes {
+    (provider_account, event_key) [unique]
+  }
+}
+
+Table ledger_entries {
+  Note { 'Append-only economic records and adjustments' }
+  id bigint [not null, pk, increment]
+  operation_id bigint [not null]
+  effect_key varchar(100) [not null, unique]
+  component varchar(48) [not null]
+  delta_minor bigint [not null]
+  reversal_of_id bigint [null]
+  created_at datetime(6) [not null]
+  indexes {
+    (operation_id, created_at)
+  }
+  checks {
+    `delta_minor <> 0` [name: 'nonzero_ledger_delta']
+  }
+}
+
+Table reviews {
+  Note { 'Participant reputation tied to completion' }
+  id bigint [not null, pk, increment]
+  project_id bigint [not null]
+  author_id bigint [not null]
+  rating int [not null]
+  body text [null]
+  status review_status [not null]
+  created_at datetime(6) [not null]
+  indexes {
+    (project_id, author_id) [unique]
+  }
+  checks {
+    `rating BETWEEN 1 AND 5` [name: 'review_rating_range']
+  }
+}
+
+Table cases {
+  Note { 'Scoped queues for disputes support moderation and Diwan' }
+  id bigint [not null, pk, increment]
+  kind case_kind [not null]
+  project_id bigint [null]
+  opened_by bigint [not null]
+  assigned_to bigint [null]
+  status varchar(32) [not null]
+  classification varchar(32) [not null]
+  subject varchar(180) [not null]
+  due_at datetime(6) [null]
+  created_at datetime(6) [not null]
+  indexes {
+    (kind, status, assigned_to)
+  }
+}
+
+Table project_messages {
+  Note { 'Participant-scoped project conversation' }
+  id bigint [not null, pk, increment]
+  project_id bigint [not null]
+  sender_id bigint [not null]
+  body text [not null]
+  created_at datetime(6) [not null]
+  indexes {
+    (project_id, created_at, id)
+  }
+}
+
+Table posts {
+  Note { 'Conditional community posts and comments' }
+  id bigint [not null, pk, increment]
+  author_id bigint [not null]
+  parent_id bigint [null]
+  body text [not null]
+  status varchar(24) [not null]
+  created_at datetime(6) [not null]
+  indexes {
+    (parent_id, status, created_at)
+  }
+}
+
+Table connections {
+  Note { 'Conditional professional connections and blocking' }
+  id bigint [not null, pk, increment]
+  lower_user_id bigint [not null]
+  higher_user_id bigint [not null]
+  requested_by bigint [null]
+  status varchar(24) [not null]
+  lower_blocks boolean [not null, default: false]
+  higher_blocks boolean [not null, default: false]
+  created_at datetime(6) [not null]
+  indexes {
+    (lower_user_id, higher_user_id) [unique]
+  }
+  checks {
+    `lower_user_id < higher_user_id` [name: 'connection_order']
+  }
+}
+
+Table attachments {
+  Note { 'Private object metadata bound to one owning record' }
+  id bigint [not null, pk, increment]
+  uploaded_by bigint [not null]
+  verification_id bigint [null]
+  version_id bigint [null]
+  case_id bigint [null]
+  project_id bigint [null]
+  message_id bigint [null]
+  object_key varchar(255) [not null, unique]
+  mime_type varchar(120) [not null]
+  byte_count bigint [not null]
+  inspection_status varchar(24) [not null]
+  created_at datetime(6) [not null]
+  checks {
+    `(verification_id IS NOT NULL) + (version_id IS NOT NULL) + (case_id IS NOT NULL) + (project_id IS NOT NULL) + (message_id IS NOT NULL) = 1` [name: 'attachment_one_owner']
+    `byte_count >= 0` [name: 'attachment_byte_count']
+  }
+}
+
+Table audit_events {
+  Note { 'Append-only sensitive transitions and decisions' }
+  id bigint [not null, pk, increment]
+  actor_id bigint [null]
+  principal_key varchar(100) [not null]
+  subject_type varchar(48) [not null]
+  subject_id bigint [not null]
+  action varchar(80) [not null]
+  correlation_key varchar(100) [not null]
+  details json [null]
+  created_at datetime(6) [not null]
+  indexes {
+    (subject_type, subject_id, created_at)
+  }
+}
+
+Table notifications {
+  Note { 'Recipient-scoped committed notification delivery' }
+  id bigint [not null, pk, increment]
+  user_id bigint [not null]
+  event_key varchar(100) [not null]
+  category varchar(64) [not null]
+  read_at datetime(6) [null]
+  created_at datetime(6) [not null]
+  indexes {
+    (user_id, event_key, category) [unique]
+  }
+}
+
+Table outbox_events {
+  Note { 'Durable committed workflow intents' }
+  id bigint [not null, pk, increment]
+  event_key varchar(100) [not null, unique]
+  kind varchar(80) [not null]
+  payload json [not null]
+  available_at datetime(6) [not null]
+  dispatched_at datetime(6) [null]
+  created_at datetime(6) [not null]
+  indexes {
+    (dispatched_at, available_at, id)
+  }
+}
+
+Ref: profiles.user_id > users.id
+Ref: verification_requests.editor_id > users.id
+Ref: verification_requests.specialty_id > specialties.id
+Ref: role_grants.user_id > users.id
+Ref: role_grants.granted_by > users.id
+Ref: jobs.creator_id > users.id
+Ref: jobs.specialty_id > specialties.id
+Ref: jobs.reposted_from_id > jobs.id
+Ref: applications.job_id > jobs.id
+Ref: applications.editor_id > users.id
+Ref: services.editor_id > users.id
+Ref: services.specialty_id > specialties.id
+Ref: service_versions.service_id > services.id
+Ref: service_requests.service_version_id > service_versions.id
+Ref: service_requests.creator_id > users.id
+Ref: projects.application_id > applications.id
+Ref: projects.service_request_id > service_requests.id
+Ref: projects.creator_id > users.id
+Ref: projects.editor_id > users.id
+Ref: agreements.project_id > projects.id
+Ref: agreement_acceptances.agreement_id > agreements.id
+Ref: agreement_acceptances.user_id > users.id
+Ref: milestones.project_id > projects.id
+Ref: deliverables.project_id > projects.id
+Ref: deliverables.milestone_id > milestones.id
+Ref: deliverable_versions.deliverable_id > deliverables.id
+Ref: deliverable_versions.editor_id > users.id
+Ref: revision_requests.source_version_id > deliverable_versions.id
+Ref: revision_requests.result_version_id > deliverable_versions.id
+Ref: revision_requests.creator_id > users.id
+Ref: payment_obligations.agreement_id > agreements.id
+Ref: payment_obligations.milestone_id > milestones.id
+Ref: payment_operations.obligation_id > payment_obligations.id
+Ref: payment_operations.parent_operation_id > payment_operations.id
+Ref: provider_events.operation_id > payment_operations.id
+Ref: ledger_entries.operation_id > payment_operations.id
+Ref: ledger_entries.reversal_of_id > ledger_entries.id
+Ref: reviews.project_id > projects.id
+Ref: reviews.author_id > users.id
+Ref: cases.project_id > projects.id
+Ref: cases.opened_by > users.id
+Ref: cases.assigned_to > users.id
+Ref: project_messages.project_id > projects.id
+Ref: project_messages.sender_id > users.id
+Ref: posts.author_id > users.id
+Ref: posts.parent_id > posts.id
+Ref: connections.lower_user_id > users.id
+Ref: connections.higher_user_id > users.id
+Ref: connections.requested_by > users.id
+Ref: attachments.uploaded_by > users.id
+Ref: attachments.verification_id > verification_requests.id
+Ref: attachments.version_id > deliverable_versions.id
+Ref: attachments.case_id > cases.id
+Ref: attachments.project_id > projects.id
+Ref: attachments.message_id > project_messages.id
+Ref: audit_events.actor_id > users.id
+Ref: notifications.user_id > users.id
